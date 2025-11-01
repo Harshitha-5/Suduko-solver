@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku Backtracking Solver</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the grid appearance */
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            grid-template-rows: repeat(9, 1fr);
+            border: 4px solid #374151; /* Dark border for the main grid */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        .cell {
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            font-size: 1.5rem; /* Larger font for mobile readability */
+            font-weight: 500;
+            border: 1px solid #d1d5db; /* Light grey for inner borders */
+            transition: background-color 0.2s;
+            padding: 0;
+            -moz-appearance: textfield; /* Hide number arrows in Firefox */
+        }
+        /* Hide number arrows in Chrome/Safari/Edge */
+        .cell::-webkit-outer-spin-button,
+        .cell::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        /* Bold borders for 3x3 blocks */
+        .cell:nth-child(3n):not(:nth-child(9n)) {
+            border-right: 2px solid #6b7280;
+        }
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid #6b7280;
+        }
+
+        /* Specific styling for the cells in the third and sixth rows (based on grid position) */
+        .cell-row-3, .cell-row-6 {
+            border-bottom: 4px solid #374151 !important;
+        }
+        /* Specific styling for the cells in the third and sixth columns */
+        .cell-col-3, .cell-col-6 {
+            border-right: 4px solid #374151 !important;
+        }
+
+        /* Override the combined border for the 3rd and 6th rows/cols */
+        .cell:nth-child(27) { border-bottom: none; }
+        .cell:nth-child(54) { border-bottom: none; }
+
+        /* The overall height calculation for responsive squares */
+        @media (min-width: 640px) {
+            .cell {
+                font-size: 1.75rem;
+            }
+        }
+        @media (max-width: 639px) {
+            .sudoku-container {
+                padding: 1rem;
+            }
+        }
+
+        /* Styling for the fixed numbers (provided by default or set by user) */
+        .fixed-cell {
+            font-weight: 700;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+
+        /* Styling for the solved numbers (filled by the algorithm) */
+        .solved-cell {
+            font-weight: 600;
+            color: #10b981; /* Green color for solved numbers */
+            background-color: #ecfdf5;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen p-4 sm:p-8 font-inter">
+
+    <div class="sudoku-container max-w-2xl mx-auto">
+        <h1 class="text-4xl font-extrabold text-gray-800 text-center mb-6">Sudoku Solver</h1>
+        <p class="text-center text-gray-600 mb-6">
+            Input your puzzle or load the default, then click 'Solve' to see the backtracking algorithm in action.
+        </p>
+
+        <!-- Sudoku Grid Container -->
+        <div id="sudokuGrid" class="sudoku-grid aspect-square">
+            <!-- Grid cells will be generated here by JavaScript -->
+        </div>
+
+        <!-- Controls -->
+        <div class="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4 mt-8">
+            <button id="solveButton" class="w-full sm:w-1/3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-200 transform hover:scale-[1.01] flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7z" />
+                    <path fill-rule="evenodd" d="M5.404 14.596a2.25 2.25 0 002.992 0l1.583-1.583a.75.75 0 00-.001-1.06l-3.21-3.21a.75.75 0 00-1.06 0l-1.583 1.583a2.25 2.25 0 000 2.992l1.583 1.583zM10.75 4.5a.75.75 0 00-1.5 0v3.5a.75.75 0 001.5 0v-3.5zM15.5 10.75a.75.75 0 000-1.5h-3.5a.75.75 0 000 1.5h3.5zM6.5 15.5a.75.75 0 001.5 0v-3.5a.75.75 0 00-1.5 0v3.5z" clip-rule="evenodd" />
+                </svg>
+                Solve Puzzle
+            </button>
+            <button id="loadDefaultButton" class="w-full sm:w-1/3 bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-200 transform hover:scale-[1.01] flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.5a.5.5 0 001 0V3a1 1 0 011-1h6a1 1 0 011 1v2.5a.5.5 0 001 0V3a1 1 0 011 1v12a1 1 0 01-1 1h-12a1 1 0 01-1-1V3a1 1 0 011-1zM5 5a.5.5 0 00-.5.5v3a.5.5 0 001 0v-3A.5.5 0 005 5zM15 5a.5.5 0 00-.5.5v3a.5.5 0 001 0v-3A.5.5 0 0015 5zM5 11a.5.5 0 00-.5.5v3a.5.5 0 001 0v-3A.5.5 0 005 11zM15 11a.5.5 0 00-.5.5v3a.5.5 0 001 0v-3A.5.5 0 0015 11z" clip-rule="evenodd" />
+                </svg>
+                Load Default
+            </button>
+            <button id="clearButton" class="w-full sm:w-1/3 bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-200 transform hover:scale-[1.01] flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.72-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 100 2v6a1 1 0 100-2V8z" clip-rule="evenodd" />
+                </svg>
+                Clear Grid
+            </button>
+        </div>
+
+        <!-- Message Panel -->
+        <div id="messagePanel" class="mt-6 p-4 rounded-lg bg-gray-100 border border-gray-300 text-gray-700 transition-all duration-300 min-h-[40px] shadow-inner">
+            <span class="font-semibold text-gray-800">Status:</span> Input your numbers (1-9) or load the default puzzle.
+        </div>
+        
+        <!-- Explanation Panel -->
+        <div class="mt-6 p-4 rounded-lg bg-white border border-indigo-200 shadow-md">
+            <h3 class="text-lg font-semibold text-indigo-700 mb-2">Algorithm Explanation (Backtracking)</h3>
+            <p class="text-sm text-gray-600">
+                The solver uses the **Backtracking Algorithm**. It works by trying to place a number (1-9) into the first empty cell. If the number is valid (doesn't violate Sudoku rules in the row, column, or 3x3 box), it moves to the next empty cell. If a number leads to a dead end (no valid number can be placed in a subsequent cell), the algorithm **backtracks** to the previous cell and tries the next available number. This continues until the entire grid is filled.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const GRID_SIZE = 9;
+        const DEFAULT_PUZZLE = [
+            [5, 3, 0, 0, 7, 0, 0, 0, 0],
+            [6, 0, 0, 1, 9, 5, 0, 0, 0],
+            [0, 9, 8, 0, 0, 0, 0, 6, 0],
+            [8, 0, 0, 0, 6, 0, 0, 0, 3],
+            [4, 0, 0, 8, 0, 3, 0, 0, 1],
+            [7, 0, 0, 0, 2, 0, 0, 0, 6],
+            [0, 6, 0, 0, 0, 0, 2, 8, 0],
+            [0, 0, 0, 4, 1, 9, 0, 0, 5],
+            [0, 0, 0, 0, 8, 0, 0, 7, 9]
+        ];
+
+        // --- DOM Elements ---
+        const gridElement = document.getElementById('sudokuGrid');
+        const solveButton = document.getElementById('solveButton');
+        const clearButton = document.getElementById('clearButton');
+        const loadDefaultButton = document.getElementById('loadDefaultButton');
+        const messagePanel = document.getElementById('messagePanel');
+        let boardInputs = []; // Stores references to all 81 input elements
+
+        // --- Utility Functions ---
+
+        /**
+         * Updates the status message displayed to the user.
+         * @param {string} msg The message to display.
+         * @param {string} color Tailwind color class (e.g., 'text-red-600', 'text-green-600').
+         */
+        function updateMessage(msg, color = 'text-gray-700') {
+            messagePanel.innerHTML = `<span class="font-semibold text-gray-800">Status:</span> <span class="${color}">${msg}</span>`;
+        }
+
+        /**
+         * Generates the 9x9 input grid in the DOM.
+         */
+        function generateGrid() {
+            gridElement.innerHTML = '';
+            boardInputs = [];
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.min = '1';
+                    input.max = '9';
+                    input.maxLength = '1';
+                    input.className = 'cell bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 hover:bg-gray-100';
+                    input.dataset.row = r;
+                    input.dataset.col = c;
+
+                    // Add bold borders for 3x3 blocks
+                    if ((r + 1) % 3 === 0 && r !== 8) {
+                        input.classList.add('cell-row-3');
+                    }
+                    if ((c + 1) % 3 === 0 && c !== 8) {
+                        input.classList.add('cell-col-3');
+                    }
+                    
+                    // Input validation: ensure only single digit (1-9) is entered
+                    input.addEventListener('input', (e) => {
+                        let value = e.target.value.replace(/[^1-9]/g, '');
+                        if (value.length > 1) {
+                            value = value.charAt(0);
+                        }
+                        e.target.value = value;
+                        // Remove solved/error styling on manual change
+                        e.target.classList.remove('fixed-cell', 'solved-cell', 'border-red-500');
+                    });
+                    
+                    boardInputs.push(input);
+                    gridElement.appendChild(input);
+                }
+            }
+        }
+
+        /**
+         * Reads the current values from the grid inputs into a 9x9 array.
+         * @returns {number[][]} The 9x9 Sudoku board array (0 for empty).
+         */
+        function getBoardFromInputs() {
+            const board = Array(GRID_SIZE).fill(0).map(() => Array(GRID_SIZE).fill(0));
+            boardInputs.forEach(input => {
+                const r = parseInt(input.dataset.row);
+                const c = parseInt(input.dataset.col);
+                const value = parseInt(input.value) || 0;
+                board[r][c] = value;
+            });
+            return board;
+        }
+
+        /**
+         * Renders an array board onto the input grid.
+         * @param {number[][]} board The 9x9 Sudoku board array.
+         * @param {boolean} isInitialLoad If true, sets initial numbers as 'fixed'.
+         */
+        function renderBoard(board, isInitialLoad = false) {
+            boardInputs.forEach((input, index) => {
+                const r = parseInt(input.dataset.row);
+                const c = parseInt(input.dataset.col);
+                const value = board[r][c];
+                
+                input.value = value === 0 ? '' : value;
+                
+                // Clear all previous styling
+                input.classList.remove('fixed-cell', 'solved-cell', 'border-red-500', 'hover:bg-gray-100');
+                input.readOnly = false;
+                
+                if (isInitialLoad && value !== 0) {
+                    // Set initial numbers as fixed and styled
+                    input.classList.add('fixed-cell');
+                    input.readOnly = true;
+                } else if (!isInitialLoad && value !== 0 && input.value !== input.dataset.initialValue) {
+                    // Style numbers filled by the solver
+                    input.classList.add('solved-cell');
+                    input.readOnly = true;
+                }
+            });
+        }
+        
+        /**
+         * Clears the grid and resets all styles.
+         */
+        function clearGrid() {
+            boardInputs.forEach(input => {
+                input.value = '';
+                input.classList.remove('fixed-cell', 'solved-cell', 'border-red-500');
+                input.readOnly = false;
+                delete input.dataset.initialValue;
+            });
+            updateMessage("Grid cleared. You can now input a new puzzle.");
+        }
+
+        // --- Sudoku Backtracking Logic (Simplified JS version to simulate Java) ---
+        // NOTE: This JavaScript implementation is included to make the frontend immediately runnable.
+        // It mimics the Backtracking logic provided in SudokuSolver.java.
+
+        /**
+         * Checks if placing 'num' at board[row][col] is a safe and valid move.
+         */
+        function isSafe(board, row, col, num) {
+            // Check row and column
+            for (let i = 0; i < GRID_SIZE; i++) {
+                // Ignore the current cell itself when checking safety
+                if (board[row][i] === num && i !== col) return false;
+                if (board[i][col] === num && i !== row) return false;
+            }
+
+            // Check 3x3 box
+            const boxStartRow = Math.floor(row / 3) * 3;
+            const boxStartCol = Math.floor(col / 3) * 3;
+
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 3; c++) {
+                    // Check if the number is in the same box, but not the current cell
+                    const checkRow = boxStartRow + r;
+                    const checkCol = boxStartCol + c;
+                    if (board[checkRow][checkCol] === num && (checkRow !== row || checkCol !== col)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Checks if the *initial* user input grid has any immediate Sudoku violations.
+         * @returns {boolean} true if the initial input is valid, false otherwise.
+         */
+        function validateInitialInput(board) {
+            // Clear any previous error highlighting
+            boardInputs.forEach(input => input.classList.remove('border-4', 'border-red-500', 'ring-1', 'ring-red-500'));
+            
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const num = board[r][c];
+                    // The isSafe check handles the uniqueness within the row, col, and box.
+                    if (num !== 0 && !isSafe(board, r, c, num)) {
+                        const inputElement = boardInputs[r * GRID_SIZE + c];
+                        inputElement.classList.add('border-4', 'border-red-500', 'ring-1', 'ring-red-500');
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Main recursive backtracking solver.
+         * @param {number[][]} board The current state of the board.
+         * @returns {boolean} true if solved, false if not.
+         */
+        function solveSudoku(board) {
+            let row = -1, col = -1;
+            let isEmpty = false;
+
+            // Find the first empty cell (represented by 0)
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (board[r][c] === 0) {
+                        row = r;
+                        col = c;
+                        isEmpty = true;
+                        break;
+                    }
+                }
+                if (isEmpty) break;
+            }
+
+            // If no empty cell is found, the puzzle is solved.
+            if (!isEmpty) {
+                return true;
+            }
+
+            // Try numbers 1 through 9
+            for (let num = 1; num <= 9; num++) {
+                // Set the cell to 'num' temporarily for the isSafe check
+                board[row][col] = num;
+                if (isSafe(board, row, col, num)) {
+                    // If safe, recurse to solve the rest
+                    if (solveSudoku(board)) {
+                        return true; // Solution found!
+                    }
+
+                    // BACKTRACK: If solution not found, un-assign and try next number
+                    board[row][col] = 0;
+                } else {
+                    // If the placement is not safe, reset and try next number
+                    board[row][col] = 0; 
+                }
+            }
+            
+            // If no number (1-9) works, this path is a dead end.
+            return false;
+        }
+
+
+        // --- Event Handlers ---
+
+        /**
+         * Main function to handle the solve button click.
+         */
+        function handleSolve() {
+            // 1. Get current board state
+            const currentBoard = getBoardFromInputs();
+            
+            // 2. Validate initial input state
+            if (!validateInitialInput(currentBoard)) {
+                 updateMessage("Error: Your initial input violates Sudoku rules (duplicate number in a row, column, or 3x3 box). Please fix the highlighted cell(s) and try again.", 'text-red-600');
+                return;
+            }
+
+            // Store initial values to differentiate solved vs initial
+            boardInputs.forEach(input => {
+                input.dataset.initialValue = input.value;
+            });
+
+            // 3. Attempt to solve
+            updateMessage("Solving in progress... running Backtracking algorithm.", 'text-indigo-600');
+            
+            // Use a slight delay to allow the status message to update before locking up the UI
+            setTimeout(() => {
+                const solvedBoard = JSON.parse(JSON.stringify(currentBoard)); // Deep copy for solving
+                
+                if (solveSudoku(solvedBoard)) {
+                    // 4. Success: Render the solved board
+                    renderBoard(solvedBoard, false);
+                    updateMessage("Success! The Sudoku puzzle has been solved.", 'text-green-600');
+                } else {
+                    // 4. Failure: Keep the current board and show an error
+                    updateMessage("Error: The puzzle is unsolvable or has multiple initial violations. Check your original numbers.", 'text-red-600');
+                }
+            }, 100);
+        }
+        
+        /**
+         * Loads the default puzzle onto the grid.
+         */
+        function loadDefaultPuzzle() {
+            clearGrid(); // Ensure a fresh start
+            renderBoard(DEFAULT_PUZZLE, true); // Load and set initial values as fixed
+            
+            // Store initial values in dataset for differentiation
+            boardInputs.forEach((input, index) => {
+                const r = parseInt(input.dataset.row);
+                const c = parseInt(input.dataset.col);
+                if (DEFAULT_PUZZLE[r][c] !== 0) {
+                    input.dataset.initialValue = DEFAULT_PUZZLE[r][c].toString();
+                }
+            });
+            updateMessage("Default puzzle loaded. Click 'Solve Puzzle' to find the solution.");
+        }
+
+        // --- Initialization ---
+        window.onload = function() {
+            generateGrid();
+            loadDefaultPuzzle(); // Load default puzzle on start
+            
+            solveButton.addEventListener('click', handleSolve);
+            clearButton.addEventListener('click', clearGrid);
+            loadDefaultButton.addEventListener('click', loadDefaultPuzzle);
+            
+            updateMessage("Welcome! A default puzzle is loaded. Click 'Solve Puzzle' or clear the grid to input your own.");
+        };
+
+    </script>
+</body>
+</html>
